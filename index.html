@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>大悲咒動態記憶 Web App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700&display=swap');
+        body { font-family: 'Noto Serif TC', serif; background-color: #f7f3f0; scroll-behavior: smooth; }
+        .card-inner { transition: transform 0.6s; transform-style: preserve-3d; }
+        .is-flipped .card-inner { transform: rotateY(180deg); }
+        .card-face { backface-visibility: hidden; }
+        .card-back { transform: rotateY(180deg); }
+        .sticky-header { position: sticky; top: 0; z-index: 50; background: rgba(247, 243, 240, 0.95); backdrop-filter: blur(5px); }
+        .test-mode-hidden { display: none; }
+    </style>
+</head>
+<body class="p-4 md:p-6 text-gray-800">
+
+    <header class="sticky-header border-b border-amber-200 pb-4 mb-8">
+        <div class="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center px-4">
+            <div class="mb-4 md:mb-0">
+                <h1 class="text-2xl font-bold text-amber-900">大悲咒詞義學習</h1>
+                <p id="progress-text" class="text-sm text-amber-700">載入中...</p>
+            </div>
+            
+            <div class="flex flex-wrap gap-3 justify-center">
+                <div class="bg-amber-100 p-1 rounded-full flex shadow-inner">
+                    <button id="btn-daily" onclick="setMode('daily')" class="px-4 py-1 rounded-full text-sm font-bold transition-all bg-amber-800 text-white">日常模式</button>
+                    <button id="btn-test" onclick="setMode('test')" class="px-4 py-1 rounded-full text-sm font-bold transition-all text-amber-800">記憶測驗</button>
+                </div>
+                <input type="text" id="searchInput" placeholder="搜尋..." class="px-4 py-1 border rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 w-32 md:w-48">
+                <button onclick="resetTest()" id="btn-reset" class="hidden bg-red-700 text-white px-4 py-1 rounded-full text-sm">重測</button>
+            </div>
+        </div>
+    </header>
+
+    <main id="mantra-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 max-w-7xl mx-auto">
+        </main>
+
+    <script>
+        // 資料庫 (與之前相同，確保正確性)
+        const dbzData = [
+            { id: 1, text: "南無．喝囉怛那．哆囉夜耶", pinyin: "Nā móa hé là dá nà duō là yè yē", meaning: "皈依禮敬三寶。", notion: "【南無】歸依、敬禮。【喝囉怛那】寶。【哆囉夜】三。【耶】禮。此句為全咒之總持。" },
+            { id: 2, text: "南無．阿唎耶", pinyin: "Nā mó ā lì yē", meaning: "皈依聖者。", notion: "【阿唎耶】指遠離惡法、證得聖果的聖者，即觀世音菩薩。" },
+            { id: 3, text: "婆盧羯帝．爍缽囉耶", pinyin: "Pó lú jié dì shuò bō là yē", meaning: "觀自在、觀世音。", notion: "【婆盧羯帝】觀。【爍缽囉】自在。意為菩薩普門示現，觀察世間音聲。" },
+            { id: 4, text: "菩提薩埵婆耶", pinyin: "Pú tí sà duǒ pó yē", meaning: "覺有情。", notion: "【菩提】覺也。【薩埵】眾生。即指已覺悟而利益眾生的大修行者。" },
+            { id: 5, text: "摩訶薩埵婆耶", pinyin: "Mó hē sà duǒ pó yē", meaning: "大覺有情。", notion: "【摩訶】大。指發宏深誓願，大悲度世的偉大菩薩。" },
+            { id: 6, text: "摩訶迦盧尼迦耶", pinyin: "Mó hē jiā lú ní jiā yē", meaning: "禮敬大悲心者。", notion: "【迦盧尼迦】悲心。讚歎菩薩具足無盡的悲心，救度一切苦難。" },
+            { id: 7, text: "唵", pinyin: "Ōng", meaning: "皈依、發願、引導。", notion: "宇宙之根本音。象徵身、口、意與佛相應，所有真言之首。" },
+            { id: 8, text: "薩皤囉罰曳", pinyin: "Sà pó là fá yì", meaning: "自在聖尊。", notion: "【薩】一切。【皤囉】自在。【罰曳】尊者。指能救度一切的自在者。" },
+            { id: 9, text: "數怛那怛寫", pinyin: "Shù dá nà dá xiě", meaning: "至高無上的真言。", notion: "稱讚此咒語的力量是極其聖潔、無可比擬的。" },
+            { id: 10, text: "南無．悉吉慄埵．伊蒙阿唎耶", pinyin: "Nā mó xī jí lì duǒ yī méng ā lì yē", meaning: "至誠皈依並受持聖者。", notion: "【悉吉慄埵】虔誠。【伊蒙】我。意為我要一心一意皈命聖者。" },
+            { id: 11, text: "婆盧吉帝．室佛囉愣馱婆", pinyin: "Pó lú jí dì shì fó là lèng tuó pó", meaning: "觀自在菩薩的威德境界。", notion: "【室佛囉】光明、威德。讚美菩薩展現出的聖潔光輝。" },
+            { id: 12, text: "南無．那囉謹墀", pinyin: "Nā mó nà là jǐn chí", meaning: "皈依「青頸觀音」。", notion: "【那囉謹墀】青頸之意。菩薩為救眾生免受毒害而顯現此相。" },
+            { id: 13, text: "醯利摩訶．皤哆沙咩", pinyin: "Xī lì mó hē pó duō shā miē", meaning: "大慈大悲的光明心。", notion: "【醯利】心、真言。這是一句能使修行者心光閃爍的密語。" },
+            { id: 14, text: "薩婆阿他．豆輸朋", pinyin: "Sà pó ā tā dòu shū péng", meaning: "一切皆得平等利樂。", notion: "【薩婆】一切。【阿他】利樂。祈願所有眾生都得到佛法利益。" },
+            { id: 15, text: "阿逝孕", pinyin: "Ā shì yùn", meaning: "無比、無量、無上。", notion: "指佛法的功德是超越世間、無可比擬的聖境。" },
+            { id: 16, text: "薩婆薩哆．那摩婆薩哆．那摩婆伽", pinyin: "Sà pó sà duō nà mó pó sà duō nà mó pó qié", meaning: "禮敬一切眾生及世尊。", notion: "合併第16與17句。【薩婆薩哆】一切有情。【那摩婆伽】皈依世尊（薄伽梵）。" },
+            { id: 17, text: "摩罰特豆", pinyin: "Mó fá tè dòu", meaning: "天親、神聖的法脈。", notion: "指菩薩的神聖眷屬與修行道上的良師益友。" },
+            { id: 18, text: "怛侄他", pinyin: "Dá zhí tuō", meaning: "即說咒曰。", notion: "這是一個神聖的轉折語，表示核心咒文即將宣說。" },
+            { id: 19, text: "唵．阿婆盧醯", pinyin: "Ōng ā pó lú xī", meaning: "皈依清淨的觀察者。", notion: "再次稱念觀世音菩薩名號，進入真言核心。" },
+            { id: 20, text: "盧迦帝", pinyin: "Lú jiā dì", meaning: "世間自在者。", notion: "【盧迦】世間。指菩薩在世間救度自在無礙。" },
+            { id: 21, text: "迦羅帝", pinyin: "Jiā luó dì", meaning: "大悲者。", notion: "對世間一切眾生興起無量的大悲心。" },
+            { id: 22, text: "夷醯唎", pinyin: "Yí xī lì", meaning: "順從教敕。", notion: "意為修行者應一心一意依循菩薩的引導。" },
+            { id: 23, text: "摩訶菩提薩埵", pinyin: "Mó hē pú tí sà duǒ", meaning: "偉大的覺悟者。", notion: "讚頌菩薩的願力與果位。再次確認菩提心。" },
+            { id: 24, text: "薩婆薩婆", pinyin: "Sà pó sà pó", meaning: "一切吉祥、法喜。", notion: "【薩婆】一切。這句象徵法樂遍布，萬物和諧。" },
+            { id: 25, text: "摩囉摩囉", pinyin: "Mó là mó là", meaning: "增長、如意。", notion: "祈求修行功德與智慧能如意增長。" },
+            { id: 26, text: "摩醯摩醯．唎馱孕", pinyin: "Mó xī mó xī lì tuó yùn", meaning: "無上的核心、自性之心。", notion: "【摩醯】自在。【唎馱孕】心。指自性清淨心。" },
+            { id: 27, text: "俱盧俱盧．羯蒙", pinyin: "Jù lú jù lú jié méng", meaning: "成辦佛事、修行事業。", notion: "【羯蒙】業。祈求在修行上的所有行為皆成正果。" },
+            { id: 28, text: "度盧度盧．罰闍耶帝", pinyin: "Dù lú dù lú fá shé yé dì", meaning: "度脫生死、速得超拔。", notion: "【度盧】度脫。祈求快速超離輪迴之苦。" },
+            { id: 29, text: "摩訶罰闍耶帝", pinyin: "Mó hē fá shé yé dì", meaning: "最勝的覺醒。", notion: "指獲得最偉大的解脫與勝利。" },
+            { id: 30, text: "陀囉陀囉", pinyin: "Tuó là tuó là", meaning: "總持、恆久守護。", notion: "祈求能恆久受持戒法，心不散亂。" },
+            { id: 31, text: "地唎尼", pinyin: "Dì lì ní", meaning: "堅定不退。", notion: "【地】地、持。意為修行信心如大地般堅實。" },
+            { id: 32, text: "室佛囉耶", pinyin: "Shì fó là yē", meaning: "大自在之光。", notion: "【室佛囉】光。代表佛法之光普照世間。" },
+            { id: 33, text: "遮囉遮囉", pinyin: "Zhē là zhē là", meaning: "運轉法輪、行動。", notion: "意為佛法輪轉，破除一切黑暗與障礙。" },
+            { id: 34, text: "摩摩．罰摩囉", pinyin: "Mó mó fá mó là", meaning: "除垢、清淨。", notion: "【罰摩囉】無垢。祈求洗滌身口意三業之罪。" },
+            { id: 35, text: "穆帝唎", pinyin: "Mù dì lì", meaning: "得大解脫。", notion: "意為從所有煩惱枷鎖中獲得心靈自由。" },
+            { id: 36, text: "伊醯伊醯", pinyin: "Yí xī yí xī", meaning: "隨召隨應、如響隨聲。", notion: "表示菩薩的感應迅速，眾生有感，菩薩必應。" },
+            { id: 37, text: "室那室那", pinyin: "Shì nà shì nà", meaning: "宏大的智慧。", notion: "開顯如大海般的智慧，照見真理。" },
+            { id: 38, text: "阿囉嘇．佛囉舍利", pinyin: "Ā là shēn fó là shè lì", meaning: "法王、如來真身。", notion: "【佛囉舍利】法身舍利。象徵佛陀的真理之身。" },
+            { id: 39, text: "罰沙罰嘇", pinyin: "Fá shā fá shēn", meaning: "慈悲的忍辱。", notion: "以慈悲心包容世間，不生瞋恨。" },
+            { id: 40, text: "佛囉舍耶", pinyin: "Fó là shè yē", meaning: "覺悟之首、大覺者。", notion: "導向一切覺悟的源頭，即指如來。" },
+            { id: 41, text: "呼嚧呼嚧．摩囉", pinyin: "Hū lú hū lú mó là", meaning: "如意、法喜、神妙。", notion: "形容法味淳厚，修行者內心產生的無量喜悅。" },
+            { id: 42, text: "呼嚧呼嚧．醯利", pinyin: "Hū lú hū lú xī lì", meaning: "速得成就真言心。", notion: "祈願心法相應，道果早成。" },
+            { id: 43, text: "娑囉娑囉", pinyin: "Suō là suō là", meaning: "堅固、勇猛、流動。", notion: "形容佛法的加持力如急流般摧毀一切業障。" },
+            { id: 44, text: "悉唎悉唎", pinyin: "Xī lì xī lì", meaning: "吉祥、安穩。", notion: "祈求獲得修行上的安穩與瑞相。" },
+            { id: 45, text: "蘇嚧蘇嚧", pinyin: "Sū lú sū lú", meaning: "甘露、醍醐。", notion: "法乳如甘露，滋潤眾生枯竭的心靈。" },
+            { id: 46, text: "菩提夜．菩提夜", pinyin: "Pú tí yè pú tí yè", meaning: "覺悟啊！覺悟啊！", notion: "這是對內在自性的聲聲喚醒，願早日開悟。" },
+            { id: 47, text: "菩馱夜．菩馱夜", pinyin: "Pú tuó yè pú tuó yè", meaning: "覺者、已成佛者。", notion: "祈願不僅自覺，更能覺他，同圓種智。" },
+            { id: 48, text: "彌帝唎夜", pinyin: "Mí dì lì yè", meaning: "慈愛、大慈悲。", notion: "【彌帝】即慈氏。呼喚菩薩的大慈悲心來攝受。" },
+            { id: 49, text: "那囉謹墀", pinyin: "Nà là jǐn chí", meaning: "青頸尊者。", notion: "再次祈求觀世音菩薩以青頸相護佑。" },
+            { id: 50, text: "地利瑟尼那", pinyin: "Dì lì sè ní nà", meaning: "堅利之劍、智慧劍。", notion: "以此咒力如利劍般斬斷貪、瞋、癡三毒。" },
+            { id: 51, text: "婆夜摩那", pinyin: "Pó yè mó nà", meaning: "名聞、喜悅。", notion: "因修行佛法而獲得世間與出世間的名聲與歡喜。" },
+            { id: 52, text: "娑婆訶", pinyin: "Suō pó hē", meaning: "成就、圓滿。", notion: "這是真言常用的結尾語，代表祈願皆得實現。" },
+            { id: 53, text: "悉陀夜", pinyin: "Xī tuó yè", meaning: "成就、妙道。", notion: "意為修持此法門能證得殊勝的成就。" },
+            { id: 54, text: "娑婆訶", pinyin: "Suō pó hē", meaning: "成就。", notion: "圓滿完成上述法義。" },
+            { id: 55, text: "摩訶悉陀夜", pinyin: "Mó hē xī tuó yè", meaning: "大成就。", notion: "【摩訶】大。祈求更深廣、無邊的法力成就。" },
+            { id: 56, text: "娑婆訶", pinyin: "Suō pó hē", meaning: "成就。", notion: "圓滿大成就。" },
+            { id: 57, text: "悉陀喻藝", pinyin: "Xī tuó yù yì", meaning: "成就修行者的相應。", notion: "【喻藝】瑜伽、相應。指修法與菩薩心心相印。" },
+            { id: 58, text: "室皤囉耶", pinyin: "Shì pó là yè", meaning: "大自在者。", notion: "再次禮敬在宇宙間運轉自如的自在聖者。" },
+            { id: 59, text: "娑婆訶", pinyin: "Suō pó hē", meaning: "成就。", notion: "圓滿相應之法。" },
+            { id: 60, text: "那囉謹墀", pinyin: "Nà là jǐn chí", meaning: "青頸尊者。", notion: "反覆呼喚菩薩名號，加深加持力。" },
+            { id: 61, text: "娑婆訶", pinyin: "Suō pó hē", meaning: "成就。", notion: "圓滿青頸觀音之加持。" },
+            { id: 62, text: "摩囉那囉", pinyin: "Mó là nà là", meaning: "如意、如法的人中之師。", notion: "祈願修行者能具足威德，度化他人。" },
+            { id: 63, text: "娑婆訶", pinyin: "Suō pó hē", meaning: "成就。", notion: "圓滿利他事業。" },
+            { id: 64, text: "悉囉僧．阿穆佉耶", pinyin: "Xī là sēng ā mù qié yē", meaning: "成就一切利益、普現法門。", notion: "祈願所有的佛法法門都能隨機示現，利益眾生。" },
+            { id: 65, text: "娑婆訶", pinyin: "Suō pó hē", meaning: "成就。", notion: "圓滿利生法門。" },
+            { id: 66, text: "娑婆摩訶．阿悉陀夜", pinyin: "Suō pó mó hē ā xī tuó yè", meaning: "無量大成就。", notion: "【阿悉陀】無比。祈求獲得如虛空般廣大的成就。" },
+            { id: 67, text: "娑婆訶", pinyin: "Suō pó hē", meaning: "成就。", notion: "圓滿無量功德。" },
+            { id: 68, text: "者吉囉．阿悉陀夜", pinyin: "Zhě jí là ā xī tuó yè", meaning: "金剛法輪之成就。", notion: "【者吉囉】輪。祈求以佛法之輪摧毀一切魔障。" },
+            { id: 69, text: "娑婆訶", pinyin: "Suō pó hē", meaning: "成就。", notion: "圓滿降魔利法。" },
+            { id: 70, text: "波陀摩．羯悉陀夜", pinyin: "Bō tuó mó jié xī tuó yè", meaning: "紅蓮花般的成就。", notion: "【波陀摩】蓮花。象徵在濁世中保持清淨不染。" },
+            { id: 71, text: "娑婆訶", pinyin: "Suō pó hē", meaning: "成就。", notion: "圓滿清淨法性。" },
+            { id: 72, text: "那囉謹墀．皤伽囉耶", pinyin: "Nà là jǐn chí pó qié là yē", meaning: "聖者青頸尊之化現。", notion: "再次皈命青頸觀音，代表回向與守護。" },
+            { id: 73, text: "娑婆訶", pinyin: "Suō pó hē", meaning: "成就。", notion: "圓滿守護之德。" },
+            { id: 74, text: "摩婆利．勝羯囉夜", pinyin: "Mó pó lì shèng jielàyè", meaning: "大勇勇猛的最高成就。", notion: "【勝羯囉】最勝。讚美大勇猛心所帶來的圓滿果位。" },
+            { id: 75, text: "娑婆訶", pinyin: "Suō pó hē", meaning: "成就。", notion: "圓滿大勇心。" },
+            { id: 76, text: "南無．喝囉怛那．哆囉夜耶", pinyin: "Nā móa hé là dá nà duō là yè yē", meaning: "皈依禮敬三寶。", notion: "結尾處再次總持三寶，代表始終如一。" },
+            { id: 77, text: "南無．阿唎耶", pinyin: "Nā mó ā lì yē", meaning: "皈依聖者。", notion: "再次皈命聖觀自在。" },
+            { id: 78, text: "婆嚧吉帝", pinyin: "Pó lú jí dì", meaning: "觀、觀察。", notion: "修正後之第78句。意為菩薩永恆觀察著受苦眾生。" },
+            { id: 79, text: "爍皤囉夜", pinyin: "Shuò pó là yè", meaning: "自在者。", notion: "修正後之第79句。再次體認觀自在菩薩的真面目。" },
+            { id: 80, text: "娑婆訶", pinyin: "Suō pó hē", meaning: "成就、圓滿。", notion: "修正後之第80句。全咒的大回向與總成就在此圓滿。" },
+            { id: 81, text: "唵．悉殿都", pinyin: "Ōng xī diàn dū", meaning: "祈求如意、速成。", notion: "修正後之第81句。最後的加持語，願所有修持皆速得圓滿。" },
+            { id: 82, text: "漫多囉", pinyin: "Màn duō là", meaning: "真言咒語、曼陀羅。", notion: "修正後之第82句。指此法會與咒文界域皆得聖化。" },
+            { id: 83, text: "跋陀耶", pinyin: "Bá tuó yé", meaning: "如意、吉祥、安穩。", notion: "修正後之第83句。願一切眾生在佛法中得到最終的安寧。" },
+            { id: 84, text: "娑婆訶", pinyin: "Suō pó hē", meaning: "成就。", notion: "修正後之第84句。大悲咒全咒圓滿結尾。" }
+        ];
+
+        let mastered = JSON.parse(localStorage.getItem('dbzMastered')) || [];
+        let currentMode = 'daily'; 
+        let testVisibleCount = 1; // 測驗模式下目前看到的句數
+
+        const grid = document.getElementById('mantra-grid');
+        const searchInput = document.getElementById('searchInput');
+
+        function render() {
+            grid.innerHTML = '';
+            const query = searchInput.value;
+            const filtered = dbzData.filter(item => 
+                item.text.includes(query) || item.meaning.includes(query) || item.notion.includes(query)
+            );
+
+            filtered.forEach((item, index) => {
+                const isMastered = mastered.includes(item.id);
+                const isHiddenInTest = currentMode === 'test' && (index + 1) > testVisibleCount;
+                
+                if (isHiddenInTest) return;
+
+                const card = document.createElement('div');
+                card.className = `card group h-52 cursor-pointer animate-fade-in`;
+                card.innerHTML = `
+                    <div class="card-inner relative w-full h-full shadow-md rounded-lg transition-all duration-500">
+                        <div class="card-face absolute w-full h-full p-4 rounded-lg flex flex-col justify-center items-center ${isMastered ? 'bg-green-50 border-2 border-green-500' : 'bg-white border border-amber-100'}">
+                            <span class="text-[10px] text-amber-600 absolute top-2 left-2">第 ${item.id} 句</span>
+                            <h2 class="text-xl font-bold text-gray-800 text-center mb-1 leading-tight">${item.text}</h2>
+                            <p class="text-[10px] text-gray-400 italic font-sans text-center mb-2">${item.pinyin}</p>
+                            <div class="text-[11px] text-amber-700 bg-amber-50 px-2 py-1 rounded border border-amber-100">${item.meaning}</div>
+                            <button onclick="toggleMastered(event, ${item.id})" class="mt-auto text-[10px] px-3 py-1 rounded-full ${isMastered ? 'bg-green-500 text-white' : 'bg-gray-100 text-gray-500'}">
+                                ${isMastered ? '已熟記 ✓' : '標記熟記'}
+                            </button>
+                        </div>
+                        <div class="card-face card-back absolute w-full h-full p-5 rounded-lg bg-amber-900 text-amber-50 flex flex-col justify-center">
+                            <h4 class="text-xs font-bold text-amber-300 mb-2 border-b border-amber-700 pb-1">佛學解析</h4>
+                            <p class="text-sm leading-relaxed">${item.notion}</p>
+                            ${currentMode === 'test' && (index + 1) === testVisibleCount && testVisibleCount < 84 ? 
+                                `<p class="text-[10px] mt-2 text-amber-400 text-center">點擊此處顯示下一句 ↓</p>` : ''}
+                        </div>
+                    </div>
+                `;
+
+                card.addEventListener('click', () => {
+                    card.classList.toggle('is-flipped');
+                    // 如果在測驗模式且點擊的是目前最後一張，則解鎖下一張
+                    if (currentMode === 'test' && (index + 1) === testVisibleCount) {
+                        setTimeout(() => {
+                            if (testVisibleCount < 84) {
+                                testVisibleCount++;
+                                render();
+                                // 自動滾動到底部
+                                window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+                            }
+                        }, 300);
+                    }
+                });
+
+                grid.appendChild(card);
+            });
+            updateProgress();
+        }
+
+        function setMode(mode) {
+            currentMode = mode;
+            document.getElementById('btn-daily').className = `px-4 py-1 rounded-full text-sm font-bold transition-all ${mode === 'daily' ? 'bg-amber-800 text-white' : 'text-amber-800'}`;
+            document.getElementById('btn-test').className = `px-4 py-1 rounded-full text-sm font-bold transition-all ${mode === 'test' ? 'bg-amber-800 text-white' : 'text-amber-800'}`;
+            
+            if (mode === 'test') {
+                testVisibleCount = 1;
+                document.getElementById('btn-reset').classList.remove('hidden');
+            } else {
+                document.getElementById('btn-reset').classList.add('hidden');
+            }
+            render();
+        }
+
+        function resetTest() {
+            testVisibleCount = 1;
+            render();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function toggleMastered(e, id) {
+            e.stopPropagation();
+            if (mastered.includes(id)) {
+                mastered = mastered.filter(m => m !== id);
+            } else {
+                mastered.push(id);
+            }
+            localStorage.setItem('dbzMastered', JSON.stringify(mastered));
+            render();
+        }
+
+        function updateProgress() {
+            const count = mastered.length;
+            document.getElementById('progress-text').innerText = `${currentMode === 'test' ? '測驗中' : '學習進度'}：${count} / 84 (完成率 ${Math.round(count/84*100)}%)`;
+        }
+
+        searchInput.addEventListener('input', render);
+
+        // 初始化
+        render();
+    </script>
+
+    <style>
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.4s ease-out forwards;
+        }
+    </style>
+</body>
+</html>
